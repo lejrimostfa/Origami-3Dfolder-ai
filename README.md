@@ -12,7 +12,7 @@ folding into the object (morph targets, one clip `Fold`).
 
 What you get per object:
 - `export/<name>.glb`: low-poly mesh, one atlas, WEBP texture, +Y up, ready for Three.js. 25 to 420 KB.
-- `export/<name>_fold.glb`: the same object with the clip `Fold` (4 s, 15 morph targets).
+- `export/<name>_fold.glb`: the same object with the clip `Fold` (4 s, 15 fold morph targets plus up to 6 ring targets).
 - Four review renders (front, left, back, right) and a gate file with the paint metrics.
 
 ## Install
@@ -281,6 +281,10 @@ blender --background --factory-startup --python scripts/run_fold.py -- examples/
 `<name>_fold.glb` plays the flat sheet folding into the object. Box and card faces turn about their shared edges.
 Cones roll up without stretching the paper. Parts fold in spec order. Leaves grow last.
 
+The paper is elastic. A part speeds up and stops dead at its place. Its speed at the stop starts a damped
+oscillation about the folded pose, so it wobbles and settles. A face carried by another face trails it, catches up
+at the stop and wobbles wider. `fold_anim(m, ring=0)` turns this off.
+
 ![fold steps](docs/images/fold_steps.png)
 
 ## Fallbacks
@@ -301,7 +305,7 @@ Cones roll up without stretching the paper. Parts fold in spec order. Leaves gro
 - The painter keeps shapes but not always scale. `template.py clean` fits it back and the gate checks it.
 - A layout is tied to its painting. Change the spec and you repaint.
 - Image moderation can refuse some objects (weapons). Use the swatch fallback, do not reword around the filter.
-- The tree fold GLB is large (2.3 MB) because of 15 morph targets on 5240 verts.
+- The tree fold GLB is large (1.3 MB) because of 15 fold morph targets on 2206 verts.
 
 ## Tests
 

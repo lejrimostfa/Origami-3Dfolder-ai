@@ -125,6 +125,10 @@ def hinge_tree(lay, net):
 
 
 def box_pose(lay, net, t):
+    """t: the fold amount, or a function of the hinge depth (root 0, its children 1, ...). The function lets a
+    carried face trail the face that drives it (bp_unfold passes it). t above 1 folds past the final angle."""
+    tk = t if callable(t) else (lambda d: t)
+    depth = {}
     faces = net["faces"]
     fl = [flat(lay, f) for f in faces]
     rigid = [_rigid(fl[i], f["co"]) for i, f in enumerate(faces)]       # flat sheet -> folded, per face
@@ -138,16 +142,18 @@ def box_pose(lay, net, t):
             o, axis = co[j], _unit(_sub(co[(j + 1) % len(co)], co[j]))
             n = _normal(co)
             b = 0.0 if abs(n[2]) > 0.999 else _angle_about(n, [0, 0, 1 if n[2] >= 0 else -1], axis)
-            pose[i] = _compose(_turn(o, axis, b * (1 - t)), rigid[i])
+            depth[i] = 0
+            pose[i] = _compose(_turn(o, axis, b * (1 - tk(0))), rigid[i])
             continue
         p, ea, eb = link
+        depth[i] = depth[p] + 1
         # folded child = the parent's map carried on past the hinge, then turned about the hinge by a
         ha, hb = _apply(rigid[p], ea), _apply(rigid[p], eb)
         axis = _unit(_sub(hb, ha))
         c = _centroid(fl[i])
         a = _angle_about(_sub(_apply(rigid[p], c), ha), _sub(_apply(rigid[i], c), ha), axis)
         pa, pb = _apply(pose[p], ea), _apply(pose[p], eb)
-        pose[i] = _compose(_turn(pa, _unit(_sub(pb, pa)), a * t), pose[p])
+        pose[i] = _compose(_turn(pa, _unit(_sub(pb, pa)), a * tk(depth[i])), pose[p])
     return [[_apply(pose[i], q) for q in fl[i]] for i in range(len(faces))]
 
 
@@ -204,7 +210,7 @@ def _cylinder(fl, r, t):
 
 def net_pose(lay, net, t):
     if net["type"] == "frustum":
-        return frustum_pose(lay, net, t)
+        return frustum_pose(lay, net, t(0) if callable(t) else t)     # a rolled sheet has no hinge depth
     return box_pose(lay, net, t)
 
 

@@ -139,7 +139,10 @@ Leaf sheet (gen, transparent):
 - Cones roll up through cones of the same development: the paper never stretches (1 to 3 mm from the facets).
 - Parts fold one after the other in spec order (table top, then legs). A placed part lifts and turns from the ground.
 - Leaves grow from their stem at the end, low leaves first. The flat sheet floats 3 mm above z=0 to avoid flicker.
-- 15 morph targets, 4 s at 24 fps. Play it backwards in Three.js for an unfold. Tree: 2.3 MB (5240 verts x 15
+- Elastic paper: a part speeds up, stops dead, then rings about its folded pose (damped oscillation, 3 Hz, damping
+  ratio 0.2, amplitude from its speed at the stop). A carried face trails the face that drives it and rings wider.
+  `fold_anim(m, ring=1.0, ring_hz=3.0, damping=0.2, lag=0.3)` tunes it. `ring=0` gives the old smooth fold.
+- 15 fold morph targets plus one `Ring` target per group of parts that stop together (6 at most), 4 s at 24 fps. Play it backwards in Three.js for an unfold. Tree: 1.3 MB (2206 verts x 15
   targets). Lower `steps` in `fold_anim` to shrink it.
 
 ## Refused objects

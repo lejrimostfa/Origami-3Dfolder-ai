@@ -50,7 +50,8 @@ All in `scripts/`. Pure Python except `bp_fold.py`, `bp_thick.py`, `bp_unfold.py
 | `seamfade.py layout tex out --nets a,b [--flat]` | evens the paint across band seams, then (`--flat`) flattens the normal map there |
 | `run_fold.py -- A [review/NN]` | headless fold: `export/<name>.glb` (WEBP), `build/<name>.blend`, 4 review views, `export/<name>_fold.glb` |
 | `glb_check.py export/*.glb` | reads the GLB JSON: meshes, morph targets, clip names, image types |
-| `sheet.py layout.json` | fold animation math: one sheet, hinge tree over every face of every part, crease schedule. Self check |
+| `sheet.py layout.json` | fold animation math: one sheet, crease schedule, poses, rings, leaves. Self check |
+| `hinges.py` | the hinge tree sheet.py folds: which face hangs from which, about what line, by what angle |
 | `unfold.py layout.json` | per-net fold math (hinge tree, isometric cone roll), used by `printfold.py`. Self check |
 | `printfold.py sheet.png A` | folds a printable sheet as is (reader in `printable.py`): solved hinge angles, cones, front from the eyes. Check `read_debug.png` |
 | `swatch.py`, `silhouette.py` | fallbacks: atlas from material swatches, extruded profile from one side photo |

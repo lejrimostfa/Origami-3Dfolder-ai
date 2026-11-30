@@ -16,6 +16,15 @@ What you get per object:
   crease (4 to 10 s, 32 to 64 fold morph targets plus up to 6 ring targets).
 - Four review renders (front, left, back, right) and a gate file with the paint metrics.
 
+## One sheet, crease after crease
+
+The fold clip folds the whole object out of one flat sheet. Parts hang from each other by real hinges: the legs
+from the table top, the posts and crates from the counter, a cap from its cylinder. Each crease waits for the one
+before it, and the sheet rests on the ground, so the legs lift the table. Nothing flies in and nothing grows.
+Below, left to right in time: table, market stall, handcart, Morris column, ninja.
+
+![one sheet fold](docs/images/one_sheet_fold.jpg)
+
 ## Install
 
 As a Claude Code skill, for every project:

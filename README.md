@@ -12,7 +12,8 @@ folding into the object (morph targets, one clip `Fold`).
 
 What you get per object:
 - `export/<name>.glb`: low-poly mesh, one atlas, WEBP texture, +Y up, ready for Three.js. 25 to 420 KB.
-- `export/<name>_fold.glb`: the same object with the clip `Fold` (4 s, 15 fold morph targets plus up to 6 ring targets).
+- `export/<name>_fold.glb`: the same object with the clip `Fold`: it folds out of one flat sheet, crease after
+  crease (4 to 10 s, 32 to 64 fold morph targets plus up to 6 ring targets).
 - Four review renders (front, left, back, right) and a gate file with the paint metrics.
 
 ## Install
@@ -305,7 +306,7 @@ at the stop and wobbles wider. `fold_anim(m, ring=0)` turns this off.
 - The painter keeps shapes but not always scale. `template.py clean` fits it back and the gate checks it.
 - A layout is tied to its painting. Change the spec and you repaint.
 - Image moderation can refuse some objects (weapons). Use the swatch fallback, do not reword around the filter.
-- The tree fold GLB is large (1.3 MB) because of 15 fold morph targets on 2206 verts.
+- The tree fold GLB is large (2.6 MB) because of 40 fold morph targets on 2206 verts.
 
 ## Tests
 

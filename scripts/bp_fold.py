@@ -181,7 +181,8 @@ def add_leaves(m, spec_path, leaves_path, sheet_path):
         mx = _pc_matrix(card)
         cos = [mx @ Vector(((u - bu) * W * k, 0, (v - bv) * H * k)) for u, v in uvs]
         _pc_face(bm, uv, cos, uvs, smooth=True, mat_index=mi)
-        m.setdefault("leaf_base", []).extend([list(card["at"])] * len(uvs))     # fold_anim grows leaves from here
+        m.setdefault("leaf_base", []).extend([list(card["at"])] * len(uvs))     # fold_anim unfolds leaves from here
+        m.setdefault("leaf_cards", []).append(len(uvs))                         # corners per card, in vertex order
     bm.to_mesh(obj.data)
     bm.free()
     # crown normals: each leaf vertex points away from the crown centre, so the crown shades like one soft volume

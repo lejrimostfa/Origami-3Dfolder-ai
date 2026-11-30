@@ -50,7 +50,8 @@ All in `scripts/`. Pure Python except `bp_fold.py`, `bp_thick.py`, `bp_unfold.py
 | `seamfade.py layout tex out --nets a,b [--flat]` | evens the paint across band seams, then (`--flat`) flattens the normal map there |
 | `run_fold.py -- A [review/NN]` | headless fold: `export/<name>.glb` (WEBP), `build/<name>.blend`, 4 review views, `export/<name>_fold.glb` |
 | `glb_check.py export/*.glb` | reads the GLB JSON: meshes, morph targets, clip names, image types |
-| `unfold.py layout.json` | fold animation math (hinge tree for boxes and cards, isometric roll for cones). Self check |
+| `sheet.py layout.json` | fold animation math: one sheet, hinge tree over every face of every part, crease schedule. Self check |
+| `unfold.py layout.json` | per-net fold math (hinge tree, isometric cone roll), used by `printfold.py`. Self check |
 | `printfold.py sheet.png A` | folds a printable sheet as is (reader in `printable.py`): solved hinge angles, cones, front from the eyes. Check `read_debug.png` |
 | `swatch.py`, `silhouette.py` | fallbacks: atlas from material swatches, extruded profile from one side photo |
 
@@ -135,16 +136,27 @@ Leaf sheet (gen, transparent):
 ## Fold animation
 
 `<name>_fold.glb` holds the clip `Fold`. Its basis is the folded mesh, so it shows the object without the clip.
-- Box and card faces turn about their shared UV edges. Each root face lies flat, then turns about its lowest edge.
-- Cones roll up through cones of the same development: the paper never stretches (1 to 3 mm from the facets).
-- Parts fold one after the other in spec order (table top, then legs). A placed part lifts and turns from the ground.
-- Leaves grow from their stem at the end, low leaves first. The flat sheet floats 3 mm above z=0 to avoid flicker.
-- Elastic paper: a part speeds up, stops dead, then rings about its folded pose (damped oscillation, 3 Hz, damping
-  ratio 0.2, amplitude from its speed at the stop). A carried face trails the face that drives it and rings wider.
-  `fold_anim(m, ring=1.0, ring_hz=3.0, damping=0.2, lag=0.3)` tunes it. `ring=0` gives the old smooth fold.
-- 15 fold morph targets plus one `Ring` target per group of parts that stop together (6 at most), 4 s at 24 fps.
-  Play it backwards in Three.js for an unfold. Tree: 1.3 MB (2206 verts x 15 targets). Lower `steps` in `fold_anim`
-  to shrink it.
+The whole object folds out of one sheet, one crease after another (`sheet.py`). Nothing flies in, nothing grows.
+- Hinges, best first: an edge two faces share on the painted net, an edge two faces share once folded (a cap on its
+  cylinder, stacked bands), a contact line (a leg under the top, a crate on the counter, a post on the counter's
+  floor). A part that touches nothing (a branch inside the trunk) hangs from the nearest face. Each part joins an
+  earlier part in spec order, on the face nearest the root, so its flap never sweeps under the ground.
+- At t=0 every hinge is open and the sheet lies flat on the ground. Faces stay rigid: no stretch at any time.
+- Order: parts in spec order, parts placed from the same net together (4 legs at once). Inside a part a crease
+  starts when its parent crease is a third done. A part forms while it lies flat, then its contact crease swings
+  it into place. The sheet rests on the ground the whole time, so the legs lift the table top.
+- Cylinders and cones fold facet by facet. Caps fold over from their rim. Leaf cards lie pressed on the face they
+  ride on and unfold at the end, low leaves first. Duplicated parts and leaves are the two exceptions to strict
+  paper: they share pixels, but each still unfolds from its own contact point.
+- Elastic paper: a contact crease speeds up, stops dead, then the part rings about its place (damped sine, 3 Hz,
+  damping ratio 0.2, at most 0.12 of the swing). One `Ring` morph target per group of parts that stop together,
+  the 6 biggest groups. `fold_anim(m, ring=0)` turns it off.
+- Length: 0.55 s per crease step, 4 to 10 s of folding (plus 25 % for the leaves), half a second hold at each end.
+  Keys: 8 per second, 32 to 64, plus one on each ring stop. Play it backwards in Three.js for an unfold.
+- Sizes: crate 145 KB, table 161 KB, ninja 942 KB, tree 2.6 MB (2206 verts x 40 targets). Lower `per_s` or
+  `max_keys` in `fold_anim` to shrink it: fewer keys cut the corners of fast creases.
+- `python3 sheet.py layout.json`: self check (fold error, stretch, one root, creases in order, hinge kinds).
+  `unfold.py` keeps the older per-net math, used by `printfold.py`.
 
 ## Refused objects
 

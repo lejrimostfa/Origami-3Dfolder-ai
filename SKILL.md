@@ -145,13 +145,17 @@ The whole object folds out of one sheet, one crease after another (`sheet.py`). 
 - Order: parts in spec order, parts placed from the same net together (4 legs at once). Inside a part a crease
   starts when its parent crease is a third done. A part forms while it lies flat, then its contact crease swings
   it into place. The sheet rests on the ground the whole time, so the legs lift the table top.
-- Cylinders and cones fold facet by facet. Caps fold over from their rim. Leaf cards lie pressed on the face they
-  ride on and unfold at the end, low leaves first. Duplicated parts and leaves are the two exceptions to strict
-  paper: they share pixels, but each still unfolds from its own contact point.
+- Cylinders and cones fold facet by facet. Caps fold over from their rim. Leaf cards lie pressed flat on the up
+  side of the face they ride on and unfold at the end, low leaves first. Duplicated parts and leaves are the two
+  exceptions to strict paper: they share pixels, but each still unfolds from its own contact point.
+- Water (spec `"water"`) is not paper: each disk or veil rides on its nearest face, shrunk to its centre, and grows
+  after the last crease.
 - Elastic paper: a contact crease speeds up, stops dead, then the part rings about its place (damped sine, 3 Hz,
   damping ratio 0.2, at most 0.12 of the swing). One `Ring` morph target per group of parts that stop together,
-  the 6 biggest groups. `fold_anim(m, ring=0)` turns it off.
-- Length: 0.55 s per crease step, 4 to 10 s of folding (plus 25 % for the leaves), half a second hold at each end.
+  the 6 biggest groups. `fold_anim(m, ring=0)` turns it off. `sheet.ring_scale` shrinks a group's ring until no
+  corner dips more than 3 mm under the ground on either swing. So a part that lands on the ground barely rings.
+- Length: 0.55 s per crease step, 4 to 10 s of folding (plus 25 % for leaves or water), half a second hold at each
+  end.
   Keys: 8 per second, 32 to 64, plus one on each ring stop. Play it backwards in Three.js for an unfold.
 - Sizes: crate 145 KB, table 161 KB, ninja 942 KB, tree 2.6 MB (2206 verts x 40 targets). Lower `per_s` or
   `max_keys` in `fold_anim` to shrink it: fewer keys cut the corners of fast creases.

@@ -1,7 +1,7 @@
 """One sheet: every part of an object folds out of one connected sheet, one crease after another. Pure Python.
 
     p = sheet.plan(lay, leaves)        # hinge tree over every face of every part, and the crease schedule
-    faces, leaves = sheet.pose(p, t)   # world points per face corner and per leaf card at clip fraction t
+    faces, leaves, dz = sheet.pose(p, t)   # world points per face corner and per leaf card at clip fraction t
     python3 sheet.py layout.json       # self check: t=1 is folded, edges keep length, one sheet
 
 Hinges, best first. An edge two faces share on the painted net: a true crease. An edge two faces share once
@@ -221,8 +221,10 @@ def _hinge(faces, parent, i):
     return a, u, ang, lift
 
 
-def plan(lay, leaves=(), lead=0.35, unit_s=0.55, min_s=4.0, max_s=10.0, ring_groups=6):
-    """The fold plan. leaves: [{"base": xyz, "pts": [xyz, ...]}] in folded world coordinates."""
+def plan(lay, leaves=(), lead=0.35, unit_s=0.55, min_s=4.0, max_s=10.0, ring_groups=6, grows=()):
+    """The fold plan. leaves: [{"base": xyz, "pts": [xyz, ...]}] in folded world coordinates.
+    grows: pieces that are not paper (water), same form. They ride on the nearest face, shrunk to their base,
+    and grow at the end."""
     faces = _faces(lay)
     adj = _links(faces)
     parent = _tree(faces, adj)
@@ -284,12 +286,14 @@ def plan(lay, leaves=(), lead=0.35, unit_s=0.55, min_s=4.0, max_s=10.0, ring_gro
         stops[round(start[i] + 1, 6)].add(i)
     weight = lambda s: sum(faces[g]["area"] for i in s for g in parent if _carried(parent, g, i))
     rings = sorted(stops.items(), key=lambda kv: -weight(kv[1]))[:ring_groups]
-    leaf = _leaves(faces, leaves)
-    nets_end = 0.8 if leaf else 1.0
-    return {"faces": faces, "parent": parent, "turn": turn, "lift": lift, "start": start, "swing": swing,
-            "units": units, "seconds": nets_s / nets_end, "unit_s": nets_s / units, "nets_end": nets_end,
-            "rings": sorted((s / units * nets_end, set(v)) for s, v in rings), "leaves": leaf,
-            "index": {(f["part"], f["face"]): i for i, f in enumerate(faces)}}
+    nets_end = 0.8 if (leaves or grows) else 1.0
+    p = {"faces": faces, "parent": parent, "turn": turn, "lift": lift, "start": start, "swing": swing,
+         "units": units, "seconds": nets_s / nets_end, "unit_s": nets_s / units, "nets_end": nets_end,
+         "rings": sorted((s / units * nets_end, set(v)) for s, v in rings), "leaves": [], "grows": [],
+         "index": {(f["part"], f["face"]): i for i, f in enumerate(faces)}}
+    p["leaves"] = _leaves(p, leaves)
+    p["grows"] = [{"face": _nearest(faces, g["base"]), "base": g["base"], "pts": g["pts"]} for g in grows]
+    return p
 
 
 def _carried(parent, g, i):
@@ -300,19 +304,31 @@ def _carried(parent, g, i):
     return False
 
 
-def _leaves(faces, leaves):
-    """Each leaf card rides on its nearest face, pressed flat against it, and unfolds at the end."""
-    out = []
+def _nearest(faces, x):
+    return min(range(len(faces)), key=lambda k: _dist(x, faces[k])[0])
+
+
+def _leaves(p, leaves):
+    """Each leaf card rides on its nearest face, pressed flat on the side that faces up on the flat sheet, and
+    unfolds from its base at the end: the shortest turn from the face's plane back to its own."""
+    faces, out, stack = p["faces"], [], defaultdict(int)
+    T0 = _transforms(p, 0.0)
     zs = [lf["base"][2] for lf in leaves] or [0.0]
     z0, z1 = min(zs), max(zs) + 1e-6
     for lf in leaves:
         base, pts = lf["base"], lf["pts"]
-        g = min(range(len(faces)), key=lambda k: _dist(base, faces[k])[0])
-        n = _normal(pts)
-        up = _sub(_centroid(pts), base)
-        u = _unit(_cross(n, up)) if _dot(up, up) > 1e-12 else _unit(_sub(pts[1], pts[0]))
-        ang = min((_angle_about(n, faces[g]["n"], u), _angle_about(n, _mul(faces[g]["n"], -1), u)), key=abs)
-        out.append({"face": g, "base": base, "axis": u, "ang": ang, "pts": pts,
+        g = _nearest(faces, base)
+        nf, n = faces[g]["n"], _normal(pts)
+        up = nf if _apply((T0[g][0], [0, 0, 0]), nf)[2] >= 0 else _mul(nf, -1)
+        tgt = up if _dot(n, up) >= 0 else _mul(up, -1)               # cards are two sided: the nearer way
+        ax = _cross(n, tgt)
+        sn = math.sqrt(_dot(ax, ax))
+        u = _mul(ax, 1 / sn) if sn > 1e-6 else _unit(_sub(pts[1], pts[0]))
+        ang = math.atan2(sn, _dot(n, tgt)) if sn > 1e-6 else 0.0
+        stack[g] += 1                                                # cards on one face stack, never fight
+        h = _dot(_sub(_apply(_turn(base, u, ang), _centroid(pts)), faces[g]["W"][0]), up)
+        lift = _mul(up, GAP * (1 + 0.5 * stack[g]) - h)
+        out.append({"face": g, "base": base, "axis": u, "ang": ang, "lift": lift, "pts": pts,
                     "from": 0.8 + 0.12 * (base[2] - z0) / (z1 - z0)})
     return out
 
@@ -329,12 +345,9 @@ def amount(p, i, t, ring=True):
     return x * x if (ring and i in p["swing"]) else _smooth(x)
 
 
-def pose(p, t, over=None, ring=True, ground=None):
-    """([corner points per face], [corner points per leaf card], ground lift dz). over: {face: fold amount}
-    overrides the schedule (a ring key folds a group past its place). ground: a dz to reuse instead of resting
-    the lowest point on the ground."""
-    faces, parent, turn, lift = p["faces"], p["parent"], p["turn"], p["lift"]
-    T = {}
+def _transforms(p, t, over=None, ring=True):
+    """{face: rigid transform from its folded place to its place at clip fraction t}, parents first."""
+    parent, turn, lift, T = p["parent"], p["turn"], p["lift"], {}
     for i, link in parent.items():
         s = (over or {}).get(i, amount(p, i, t, ring))
         o, u, ang = turn[i]
@@ -342,19 +355,50 @@ def pose(p, t, over=None, ring=True, ground=None):
         off = _mul(lift[i], max(0.0, 1 - s))
         R = (R[0], [R[1][k] + off[k] for k in range(3)])
         T[i] = R if link is None else _compose(T[link[0]], R)
+    return T
+
+
+def pose(p, t, over=None, ring=True, ground=None):
+    """([corner points per face], [corner points per leaf card, then per grow piece], ground lift dz).
+    over: {face: fold amount} overrides the schedule (a ring key folds a group past its place). ground: a dz to
+    reuse instead of resting the lowest point on the ground."""
+    faces = p["faces"]
+    T = _transforms(p, t, over, ring)
     out = [[_apply(T[i], c) for c in f["W"]] for i, f in enumerate(faces)]
     lv = []
     for lf in p["leaves"]:
         g = _smooth((t - lf["from"]) / 0.08)
         R = _turn(lf["base"], lf["axis"], lf["ang"] * (1 - g))
-        lv.append([_apply(T[lf["face"]], _apply(R, c)) for c in lf["pts"]])
+        off = _mul(lf["lift"], 1 - g)
+        lv.append([_apply(T[lf["face"]], [q[k] + off[k] for k in range(3)])
+                   for q in (_apply(R, c) for c in lf["pts"])])
+    for gr in p["grows"]:                                            # water: from its base, after the paper
+        g = _smooth((t - p["nets_end"] - 0.02) / 0.15)
+        b = gr["base"]
+        lv.append([_apply(T[gr["face"]], [b[k] + g * (c[k] - b[k]) for k in range(3)]) for c in gr["pts"]])
     if ground is None:
         low = min(c[2] for f in faces for c in f["W"])
-        now = min(c[2] for F in out + lv for c in F)
+        now = min(c[2] for F in out + lv[:len(p["leaves"])] for c in F)   # a shrunk grow piece is a point
         ground = low - now
     out = [[[c[0], c[1], c[2] + ground] for c in F] for F in out]
     lv = [[[c[0], c[1], c[2] + ground] for c in F] for F in lv]
     return out, lv, ground
+
+
+def ring_scale(p, t, group, amp, tol=3e-3):
+    """How much of a ring key may play. The key folds the group amp past its place and plays at weights -1 to 1,
+    so each corner moves both ways by its vertical delta. No corner may go below the ground (tol: hidden by it)."""
+    at, la, dz = pose(p, t)
+    ot, lo, _ = pose(p, t, over={i: 1 + amp for i in group}, ground=dz)
+    low = min(c[2] for f in p["faces"] for c in f["W"])
+    k = 1.0
+    nl = len(p["leaves"])
+    for A, B in zip(at + la[:nl], ot + lo[:nl]):
+        for a, b in zip(A, B):
+            d = abs(b[2] - a[2])
+            if d > 1e-9:
+                k = min(k, max(0.0, a[2] - low + tol) / d)
+    return k
 
 
 def check(lay):

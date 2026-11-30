@@ -7,8 +7,8 @@
     export_glb(m, path, clips=["Fold"])                   # glTF morph targets, one clip
 
 Poses come from sheet.py (pure Python): every part hangs from the sheet by a hinge, every crease waits for its
-parent crease, the sheet rests on the ground, leaves unfold from the face they ride on. The basis stays the
-folded mesh, so a viewer without the clip shows the object.
+parent crease, the sheet rests on the ground, leaves unfold from the face they ride on, water grows last.
+The basis stays the folded mesh, so a viewer without the clip shows the object.
 """
 import math
 import sys
@@ -25,19 +25,24 @@ def _pc_smooth(x):
 
 
 def _pc_cards(m, obj):
-    """Leaf cards as sheet.plan wants them: base and folded corners, from add_leaves' records."""
-    out, vi = [], len(m["sources"])
+    """Leaf cards and grow pieces as sheet.plan wants them: base and folded corners. Leaf cards come from
+    add_leaves' records. The leaf_base entries after them are water (add_water): one piece per run of one base."""
+    cards, grows, vi = [], [], len(m["sources"])
     base = m.get("leaf_base", [])
+    co = lambda k: list(obj.data.vertices[k].co)
     for n in m.get("leaf_cards", []):
-        out.append({"base": list(base[vi - len(m["sources"])]),
-                    "pts": [list(obj.data.vertices[vi + k].co) for k in range(n)]})
+        cards.append({"base": list(base[vi - len(m["sources"])]), "pts": [co(vi + k) for k in range(n)]})
         vi += n
-    return out
+    for k in range(vi - len(m["sources"]), len(base)):
+        if not grows or list(base[k]) != grows[-1]["base"]:
+            grows.append({"base": list(base[k]), "pts": []})
+        grows[-1]["pts"].append(co(len(m["sources"]) + k))
+    return cards, grows
 
 
 def _pc_positions(m, p, faces, leaves):
     """Vertex positions for one pose: net vertices from their face corners, thick backs and hole rims inward of
-    their posed face, then the leaf corners in add_leaves order."""
+    their posed face, then the leaf corners in add_leaves order, then the water vertices."""
     out = []
     for sv in m["sources"]:                                # per net vertex: (part, face, corner), from fold()
         if sv[0] == "w":                                   # a hole rim point: affine mix of 3 corners, then inward
@@ -60,14 +65,15 @@ def fold_anim(m, hold=12, per_s=8, min_keys=32, max_keys=64, ring=1.0, ring_hz=3
               ring_keys=6):
     """Shape keys for the one sheet fold and the action m["clips"]["Fold"]. Returns the frame range.
 
-    The clip lasts sheet.plan's seconds (3 to 9 s of folding, plus the leaves). Keys are sampled per_s per
+    The clip lasts sheet.plan's seconds (4 to 10 s of folding, plus the leaves and water). Keys are sampled per_s per
     second (min_keys to max_keys) plus one key on every frame a ring group stops, so the stop stays sharp.
     Elastic paper (ring=0 turns it off): a part's contact crease speeds up and stops dead, then the part rings
     about its place (damped sine, ring_hz, damping ratio). One Ring key per group of parts that stop together,
     the biggest ring_keys groups. Its weight carries the sine, negative on the way back."""
     obj = m["root"]
     me = obj.data
-    p = sheet.plan(m["layout"], _pc_cards(m, obj), ring_groups=ring_keys if ring else 0)
+    cards, grows = _pc_cards(m, obj)
+    p = sheet.plan(m["layout"], cards, ring_groups=ring_keys if ring else 0, grows=grows)
     fps = bpy.context.scene.render.fps / bpy.context.scene.render.fps_base
     frames = max(24, round(p["seconds"] * fps))
     if me.shape_keys is None:
@@ -106,10 +112,11 @@ def fold_anim(m, hold=12, per_s=8, min_keys=32, max_keys=64, ring=1.0, ring_hz=3
             ot, olv, _ = sheet.pose(p, t, over=past, ground=dz)
             a = _pc_positions(m, p, at, lv)
             b = _pc_positions(m, p, ot, olv)
+            k = sheet.ring_scale(p, t, group, amp)          # never below the ground, on either swing
             kb = obj.shape_key_add(name=f"Ring{g:02d}", from_mix=False)
             kb.slider_min, kb.slider_max = -3.0, 3.0
             for vi in range(len(a)):                       # expression variants stay collapsed (bp_expr)
-                kb.data[vi].co = basis[vi] + (b[vi] - a[vi])
+                kb.data[vi].co = basis[vi] + (b[vi] - a[vi]) * k
             stop = hold + t * frames
             kb.value = 0.0
             kb.keyframe_insert("value", frame=stop)
